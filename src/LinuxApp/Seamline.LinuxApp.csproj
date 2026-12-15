@@ -15,7 +15,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>seamline</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>Seamline</Product>
     <AssemblyTitle>Seamline</AssemblyTitle>
     <Company>Josias Klaus</Company>

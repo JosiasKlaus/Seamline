@@ -26,7 +26,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>seamline</AssemblyName>
     <ApplicationIcon>seamline.ico</ApplicationIcon>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Product>Seamline</Product>
     <AssemblyTitle>Seamline</AssemblyTitle>
     <Company>Josias Klaus</Company>
