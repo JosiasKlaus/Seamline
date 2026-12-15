@@ -1,9 +1,11 @@
 # CLAUDE.md
 
-Seamline: Windows multi-monitor alignment utility. C# / .NET 10 LTS,
-WPF-Fluent main window + WinForms session overlays (hybrid, one STA thread),
-CsWin32 interop, one self-contained exe. MIT-licensed, behavior-derived
-rewrite of the GPL HwMonitorAlignment.
+Seamline: multi-monitor alignment utility for Windows and Linux (GNOME).
+C# / .NET 10 LTS, one shared `Core`. Windows: WPF-Fluent main window +
+WinForms session overlays (hybrid, one STA thread), CsWin32 interop, one
+self-contained exe. Linux: GTK4/libadwaita (Gir.Core) + Mutter D-Bus backend
+(Tmds.DBus.Protocol), one self-contained binary. MIT-licensed,
+behavior-derived rewrite of the GPL HwMonitorAlignment.
 
 Docs: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (how it works),
 [docs/BEHAVIOR.md](docs/BEHAVIOR.md) (the behavioral contract + deliberate
@@ -13,16 +15,19 @@ maintenance/backlog).
 ## Commands
 
 ```
-dotnet build Seamline.slnx -c Release        # keep builds at ZERO warnings
+dotnet build Seamline.slnx -c Release        # keep builds at ZERO warnings (both OSes)
 dotnet test  Seamline.slnx -c Release
-dotnet run --project src/App/Seamline.App.csproj -c Release
+dotnet run --project src/App/Seamline.App.csproj -c Release             # Windows
+dotnet run --project src/LinuxApp/Seamline.LinuxApp.csproj -c Release   # Linux/GNOME
 ```
 
 Headless verification on real hardware (PowerShell: pipe output, a plain `>`
 captures nothing from a WinExe): `--dump`, `--dpicheck`, `--overlaycheck`, `--smoketest`,
 `--move <device> <dx> <dy>`, `--align`. Run `--overlaycheck` after touching
 anything DPI- or overlay-related; run `--dump` before assuming a monitor
-layout — it changes between sessions.
+layout — it changes between sessions. Linux has the same flags (plain stdout)
+plus `--verify <connector> <dx> <dy>` (Mutter validates, nothing changes);
+its `--move` applies temporarily. Linux overlay checks: `--overlaycheck`.
 
 ## Invariants — do not "fix" these
 
@@ -65,6 +70,28 @@ layout — it changes between sessions.
 - **Rollback dialog is deliberately German**; „Nein" is default, accent, and
   the Esc/timeout answer.
 
+### Linux invariants
+
+- **Primary-relative model, Mutter-normalized wire format.** `MutterLayout`
+  subtracts the primary's Mutter position on read, adds it back and
+  re-normalizes to a (0,0) origin on write. Keep the translation in the
+  backend; `Core` stays primary-relative on both OSes.
+- **Apply = the whole layout**, rebuilt from a FRESH `GetCurrentState` at
+  commit (serial echoed), keeping modes, scales, transforms, primary flag and
+  the round-tripped monitor properties (color-mode, rgb-range, underscanning) —
+  never send a partial layout or drop properties. No-op commits are skipped
+  (no GNOME prompt for nothing).
+- **Mutter rejects, never normalizes**: gaps/overlaps fail the apply; that is
+  surfaced, not worked around.
+- **Overlays are fullscreened on their `Gdk.Monitor`** (by connector), never
+  positioned — Wayland forbids it. Never set visibility/labels from inside a
+  draw function (mid-snapshot); update before `QueueDraw`.
+- **GUI Apply is `Persistent`** and GNOME Shell's keep/revert prompt is the
+  rollback dialog; the controller confirms immediately and the overlays close.
+  `--move` stays `Temporary`.
+- **D-Bus signals arrive on a worker thread** — marshal with
+  `GLib.Functions.IdleAdd` before touching the controller or widgets.
+
 ## Licensing rule (hard)
 
 Never copy or translate code/assets from the original GPL repository
@@ -79,6 +106,9 @@ docs/BEHAVIOR.md. New behavioral differences must be recorded there.
 - Core semantics get xUnit tests against `FakeBackend`, asserting the exact
   backend call sequence, not just outcomes.
 - Hardware-verify anything touching DPI, overlays, or interop; VMs lie.
+  On Linux: `--dump`, `--verify`, `--overlaycheck`, then the GUI — it needs a
+  real GNOME session (the dev rig: four monitors, two rotated, stacked
+  ultrawides, primary not at Mutter's origin).
 - After changing `src/Win32/NativeMethods.txt`, refresh
   `src/Win32/Generated.snapshot/` (instructions in its README).
 - The user commits at feature boundaries; releases are tag-driven (`v*` tags —

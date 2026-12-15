@@ -47,3 +47,35 @@ jobs:
             publish/seamline.exe
             publish/seamline.exe.sha256
           generate_release_notes: true
+
+  # Runs after the Windows job created the release, then adds the Linux assets.
+  release-linux:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        run: dotnet test Seamline.slnx --configuration Release
+      - name: Publish
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          dotnet publish src/LinuxApp/Seamline.LinuxApp.csproj -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish-linux
+      - name: Package
+        run: |
+          # The tarball carries the binary plus desktop integration (install.sh,
+          # .desktop entry, icon). Tested alone, outside publish-linux/.
+          pkg=seamline-linux-x64
+          mkdir -p "dist/$pkg"
+          cp publish-linux/seamline packaging/linux/install.sh packaging/linux/io.github.JosiasKlaus.Seamline.* "dist/$pkg/"
+          "dist/$pkg/seamline" --version
+          tar -C dist -czf "dist/$pkg.tar.gz" "$pkg"
+          (cd dist && sha256sum "$pkg.tar.gz" > "$pkg.tar.gz.sha256")
+      - name: Add to release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/seamline-linux-x64.tar.gz
+            dist/seamline-linux-x64.tar.gz.sha256

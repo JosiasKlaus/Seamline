@@ -5,7 +5,8 @@ Seamline is a from-scratch, behavior-compatible rewrite of
 It shares no code or assets with the original; its behavior was derived from a
 written specification and verified on real hardware. This document records that
 contract — what the app guarantees, and where it deliberately differs from the
-original. Changes to anything below are breaking changes and should be
+original. It describes the Windows app; the Linux (GNOME) app follows the same
+contract except where the last section says otherwise. Changes to anything below are breaking changes and should be
 deliberate, documented decisions.
 
 ## Model & data
@@ -150,3 +151,40 @@ Faithfulness was the default; every difference below was an explicit decision.
   accent selection pill, never following the system theme.
 - German rollback-dialog captions „Ja"/„Nein" (the original showed untranslated
   English buttons next to its German body text).
+
+## Linux (GNOME) platform differences
+
+The Linux app shares `Core`, so the session semantics above (snapshots, key
+mapping and sign conventions, line math, reference resolution, invalidation,
+no-throw shutdown, settings persistence) are identical. Where the platform
+forces or justifies a difference:
+
+- **Scope**: GNOME (Mutter) on Wayland or X11 only, via
+  `org.gnome.Mutter.DisplayConfig`. Other desktops (KDE, wlroots compositors,
+  plain X11) are not supported; Seamline reports that it needs a GNOME session.
+- **Identity**: the connector name (`DP-5`) instead of `\\.\DISPLAYn`. Overview
+  tiles and card chips are numbered by the compositor's monitor order.
+- **Units**: positions and sizes are Mutter's layout units — physical pixels at
+  scale 1. With display scaling (logical layout mode), one step is one
+  *logical* pixel, so at e.g. 200 % a keypress moves by two physical pixels.
+- **Coordinates**: still primary-relative (primary at (0,0)), translated to and
+  from Mutter's origin-normalized layout by the backend.
+- **Orientation**: Mutter transforms 4–7 (mirrored) are shown as their
+  rotation; mirroring is not displayed (and is preserved on apply).
+- **Invalid layouts are rejected, not normalized**: Mutter refuses layouts
+  with gaps or overlaps; Apply then fails with the reason, the session stays
+  open with the edits intact (the standard apply-failure policy), and the
+  warning explains that screens may only move along a shared edge.
+- **Rollback dialog → GNOME's own prompt**: Apply stores the layout
+  persistently and GNOME Shell shows its native "Keep these display
+  settings?" prompt (localized, revert is the default, automatic revert after
+  its timeout of ~20 s). Seamline's German 15-second dialog is not shown on
+  Linux — it would be a second, redundant confirmation. The session ends
+  right after the apply so the overlays do not cover the prompt; the
+  revert itself is done by the compositor (and happens even if Seamline is
+  closed or crashes).
+- **Overlays** are fullscreened on their monitor by the compositor rather than
+  positioned by the app (Wayland does not allow positioning); they cover the
+  top bar. Settings live in `~/.config/Seamline/settings.json`.
+- **Display adapter** is resolved best-effort from sysfs and `pci.ids`; it may
+  be empty.

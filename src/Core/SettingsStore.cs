@@ -1,11 +1,12 @@
 using System.Text.Json;
-using Seamline.Core;
 
-namespace Seamline.App;
+namespace Seamline.Core;
 
-/// <summary>Persists the align-session settings across runs (REWRITE_PLAN §8.16).
+/// <summary>Persists the align-session settings across runs (REWRITE_PLAN §8.16), in
+/// the per-user application-data folder: %APPDATA%\Seamline on Windows,
+/// $XDG_CONFIG_HOME/Seamline (~/.config/Seamline) on Linux.
 /// Best-effort: any I/O or parse failure silently falls back to defaults.</summary>
-internal static class SettingsStore
+public static class SettingsStore
 {
     private sealed record PersistedSettings(
         bool ShowCursorPosition,

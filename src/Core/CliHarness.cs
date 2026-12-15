@@ -1,15 +1,11 @@
-using System.Runtime.Versioning;
-using Seamline.Core;
-
-namespace Seamline.App;
+namespace Seamline.Core;
 
 /// <summary>
-/// Hidden dev/test modes (--dump, --move). Output goes to stdout, which is silent for
-/// a double-clicked WinExe but captured when run from a script with redirection.
-/// --dump output is the first thing to request in any bug report.
+/// Hidden dev/test modes (--dump, --move), shared by every platform front end. Output
+/// goes to stdout (silent for a double-clicked Windows exe, captured when run from a
+/// script). --dump output is the first thing to request in any bug report.
 /// </summary>
-[SupportedOSPlatform("windows10.0.14393")]
-internal static class CliHarness
+public static class CliHarness
 {
     public static int Dump(IDisplayBackend backend)
     {
@@ -52,8 +48,8 @@ internal static class CliHarness
         Console.WriteLine($"commit:        {commit}");
         if (!commit.Succeeded)
         {
-            // The stage already wrote the registry; leave no residue behind.
-            Console.WriteLine("commit failed — reverting registry");
+            // The stage may already have written OS state; leave no residue behind.
+            Console.WriteLine("commit failed — reverting");
             Console.WriteLine($"revert stage:  {backend.StagePosition(deviceName, origX, origY)}");
             Console.WriteLine($"revert commit: {backend.CommitStaged()}");
             return 5;

@@ -1,8 +1,10 @@
 namespace Seamline.Core;
 
 /// <summary>
-/// One attached display. Positions are physical-pixel virtual-screen coordinates:
-/// the primary monitor's top-left corner is (0,0) and negative values are valid.
+/// One attached display. Positions are virtual-screen coordinates relative to the
+/// primary monitor: its top-left corner is (0,0) and negative values are valid.
+/// Physical pixels on Windows; the compositor's layout units on Linux (physical
+/// pixels at scale 1 — see docs/ARCHITECTURE.md).
 /// </summary>
 public sealed class MonitorInfo : ObservableObject
 {
@@ -16,7 +18,8 @@ public sealed class MonitorInfo : ObservableObject
     private MonitorOrientation _orientation;
     private bool _isPrimary;
 
-    /// <summary>Win32 adapter device name (e.g. \\.\DISPLAY1) — the repositioning identity.</summary>
+    /// <summary>The backend's repositioning identity: the Win32 adapter device name
+    /// (e.g. \\.\DISPLAY1) on Windows, the connector name (e.g. DP-1) on Linux.</summary>
     public required string DeviceName { get; init; }
 
     public string MonitorName { get => _monitorName; set => Set(ref _monitorName, value); }

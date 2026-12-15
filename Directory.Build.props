@@ -1,0 +1,7 @@
+<Project>
+  <!-- Lets the Windows projects (net10.0-windows, WPF/WinForms) build on Linux,
+       so `dotnet build Seamline.slnx` works on both platforms. No effect on Windows. -->
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>

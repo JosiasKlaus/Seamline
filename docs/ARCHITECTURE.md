@@ -1,9 +1,13 @@
 # Architecture
 
-Seamline is a Windows multi-monitor alignment utility: C# on .NET 10 (LTS),
-WinForms, and [CsWin32](https://github.com/microsoft/CsWin32) source-generated
-interop, shipped as one self-contained exe. This document describes how it works
-inside. The exact user-visible behavior is specified in [BEHAVIOR.md](BEHAVIOR.md);
+Seamline is a multi-monitor alignment utility for Windows and Linux (GNOME):
+C# on .NET 10 (LTS). On Windows: WPF + WinForms with
+[CsWin32](https://github.com/microsoft/CsWin32) source-generated interop, shipped
+as one self-contained exe. On Linux: GTK4/libadwaita via
+[Gir.Core](https://gircore.github.io/) and Mutter's D-Bus API via
+[Tmds.DBus.Protocol](https://github.com/tmds/Tmds.DBus), shipped as one
+self-contained binary. Both share the same `Core`. This document describes how it
+works inside. The exact user-visible behavior is specified in [BEHAVIOR.md](BEHAVIOR.md);
 build/release/maintenance topics live in [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Why this stack
@@ -43,15 +47,22 @@ loop. That sharing has two hard requirements, both learned the empirical way:
 
 ```
 Seamline.slnx
-├─ src/Core/    net10.0          zero dependencies, no Windows references
-├─ src/Win32/   net10.0-windows  CsWin32 interop only
-├─ src/App/     net10.0-windows  WPF + WinForms exe (seamline.exe)
-└─ tests/Core.Tests/             xUnit against a FakeBackend
+├─ src/Core/      net10.0          zero dependencies, no OS references
+├─ src/Win32/     net10.0-windows  CsWin32 interop only
+├─ src/App/       net10.0-windows  WPF + WinForms exe (seamline.exe)
+├─ src/Linux/     net10.0          Mutter D-Bus backend (Tmds.DBus.Protocol)
+├─ src/LinuxApp/  net10.0          GTK4/libadwaita binary (seamline)
+├─ tests/Core.Tests/               xUnit against a FakeBackend
+└─ tests/Linux.Tests/              xUnit for the pure Mutter layout mapping
 ```
 
-`Core` holds every fiddly semantic and is fully unit-tested; `Win32` implements
-the single OS seam; `App` is UI glue. A future Linux port (or UI-stack swap)
-replaces only the outer layers.
+`Core` holds every fiddly semantic and is fully unit-tested; `Win32` / `Linux`
+implement the single OS seam; `App` / `LinuxApp` are UI glue. The whole
+solution builds on both operating systems (`EnableWindowsTargeting` in
+`Directory.Build.props`); each app only *runs* on its own OS.
+
+`Core` also hosts the platform-neutral helpers both front ends share:
+`SettingsStore` (per-user JSON settings) and `CliHarness` (`--dump`, `--move`).
 
 ## Core
 
@@ -187,3 +198,78 @@ it directly. Owner-drawn WinForms controls resolve their backdrop via the
 nearest *opaque* ancestor color — `Color.Transparent` parents blit as opaque
 black/white in GDI+ double buffers. Overlay surfaces stay white with pinned
 colors in every theme: they are measurement surfaces, not chrome.
+
+## Linux (GNOME)
+
+### Backend: Mutter over D-Bus (`src/Linux`)
+
+Linux has no cross-desktop API for positioning outputs; each compositor has
+its own. Seamline targets **GNOME (Mutter)**, on Wayland and X11 alike, through
+`org.gnome.Mutter.DisplayConfig` on the session bus — the same interface GNOME
+Settings uses. `MutterDisplayConfig` is a thin synchronous client
+(Tmds.DBus.Protocol, pure managed — no libdbus/GIO dependency in the backend);
+`MutterLayout` holds the translation as pure functions, unit-tested against the
+development rig's real layout.
+
+- **Read**: `GetCurrentState` → physical monitors (connector, EDID strings,
+  modes with an `is-current` flag, properties) and logical monitors (x, y,
+  scale, transform 0–7, primary flag, connectors). Sizes are the current mode,
+  width/height swapped for odd transforms, divided by the scale in Mutter's
+  *logical* layout mode (GNOME's Wayland default). Identity is the connector
+  name (`DP-5`); a mirrored logical monitor maps to its first connector.
+- **Coordinates**: Mutter normalizes its layout so the top-left-most monitor
+  sits at (0,0); the primary can be anywhere. The model stays **primary-
+  relative** like on Windows: reading subtracts the primary's Mutter position,
+  writing adds it back and re-normalizes the whole layout to a (0,0) origin
+  (Mutter rejects anything else). Both directions anchor on the primary, which
+  never moves, so the translation is stable across applies.
+- **Write**: `ApplyMonitorsConfig` takes the *whole* layout in one call, so the
+  stage/commit protocol maps directly — `StagePosition` only records the target,
+  `CommitStaged` reads a fresh state (its serial must be echoed; a stale one is
+  rejected), rebuilds the complete layout keeping every mode, scale, transform,
+  primary flag and the per-monitor properties Mutter would otherwise reset
+  (color mode, RGB range, underscanning), and applies it atomically.
+- **Methods**: `Verify` (validate only — `--verify`), `Temporary` (not stored —
+  `--move`), `Persistent` (stored in `~/.config/monitors.xml`; GNOME Shell then
+  shows its own keep/revert prompt with auto-revert — the GUI's Apply).
+- **Sharp edges (inverse of Windows)**: Mutter *rejects* layouts with gaps or
+  overlaps (`Logical monitors not adjacent`) instead of silently normalizing
+  them; the error surfaces as the commit result and nothing changes. A commit
+  that would not move anything is skipped entirely (no modeset, and no GNOME
+  prompt for a no-op revert).
+- **Display adapter**: not part of Mutter's API; resolved best-effort from
+  sysfs (`/sys/class/drm/card*-<connector>` → PCI vendor/device → `pci.ids`).
+- **Change notification**: Mutter's `MonitorsChanged` signal arrives on a D-Bus
+  worker thread and is marshaled to the GLib main loop (`GLib.Functions.IdleAdd`)
+  before touching anything — the same rule as `SystemEvents` on Windows.
+
+### UI: GTK4 + libadwaita (`src/LinuxApp`)
+
+One GLib main loop, one thread; Gir.Core bindings, no subclassing (windows are
+composed, not derived). The main window follows the system theme and accent
+live (libadwaita); `MonitorText`/`OverviewArea`/`MainWindow` mirror the WPF
+window's content.
+
+**Overlays.** Wayland forbids clients from positioning windows, so the Windows
+approach (manual physical bounds) is impossible. Each overlay is instead
+**fullscreened on its own `Gdk.Monitor`** (matched by connector name) — the
+compositor then covers that output exactly, top bar included, independent of
+rotation. The drawing surface works in the compositor's layout units, the same
+units as the model positions; at scale 1 these are physical pixels.
+`--overlaycheck` asserts per overlay: fullscreen, on the monitor with its
+connector, exactly the monitor's size. Axis-aligned lines are filled
+integer-aligned rectangles (crisp at any antialiasing setting).
+
+Selection = window activation (`is-active`); keys go through an
+`EventControllerKey` — capture phase on secondaries (arrows never move focus
+first), bubble phase on the primary (its spin buttons keep the arrows). The
+info/control boxes are pinned-dark cards on a `Gtk.Fixed` layer, draggable by
+their title (the drag gesture lives on the stationary layer). Cursor
+coordinates are monitor position + surface-local pointer position (Wayland
+exposes nothing global).
+
+**Apply flow.** `Persistent` apply → controller `Confirming` → immediately
+`ConfirmApplied`: GNOME Shell owns the keep/revert decision and its timeout from
+there (crash-safe: the compositor reverts even if Seamline is gone), and the
+overlays close so they do not cover the prompt. On failure the session stays
+open with a warning, exactly like Windows.

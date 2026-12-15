@@ -1,19 +1,20 @@
 ![Overlay Session](docs/banner.png)
 
-> Align your physical multi-monitor setup with Windows'virtual screen layout — pixel by pixel.
+> Align your physical multi-monitor setup with the virtual screen layout of Windows or GNOME — pixel by pixel.
 
 [![Latest release](https://img.shields.io/github/v/release/JosiasKlaus/Seamline?label=download&color=0f7dc1&style=flat-square)](https://github.com/JosiasKlaus/Seamline/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/JosiasKlaus/Seamline/ci.yml?style=flat-square&label=CI)](https://github.com/JosiasKlaus/Seamline/actions/workflows/ci.yml)
 [![Downloads](https://img.shields.io/github/downloads/JosiasKlaus/Seamline/total?style=flat-square)](https://github.com/JosiasKlaus/Seamline/releases)
 ![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%2F11-0078d4?style=flat-square)
+![Linux GNOME](https://img.shields.io/badge/platform-Linux%20(GNOME)-4a86cf?style=flat-square)
 ![.NET 10](https://img.shields.io/badge/.NET-10%20LTS-512bd4?style=flat-square)
 [![MIT](https://img.shields.io/github/license/JosiasKlaus/Seamline?style=flat-square)](LICENSE)
 
 ---
 
-Windows lets you drag monitors around in the display settings, but getting the virtual arrangement to *exactly* match how your monitors sit on the desk is nearly impossible by eye. The result: the mouse cursor and windows "jump" when crossing between screens.
+Windows and GNOME let you drag monitors around in the display settings, but getting the virtual arrangement to *exactly* match how your monitors sit on the desk is nearly impossible by eye. The result: the mouse cursor and windows "jump" when crossing between screens.
 
-Seamline fixes this by drawing reference lines across your monitors. You nudge each screen's position with the keyboard until the lines continue seamlessly across the bezels, then apply the layout to Windows — with an automatic 15-second rollback in case something goes wrong.
+Seamline fixes this by drawing reference lines across your monitors. You nudge each screen's position with the keyboard until the lines continue seamlessly across the bezels, then apply the layout — with an automatic rollback in case something goes wrong.
 
 ![Monitor Alignment](docs/alignment.png)
 
@@ -34,6 +35,19 @@ Grab `seamline.exe` from the [latest release](https://github.com/JosiasKlaus/Sea
 
 > **SmartScreen note:** the exe is not code-signed, so Windows may show "Windows protected your PC" — click **More info → Run anyway**. Each release ships a SHA-256 checksum you can verify against.
 
+## Linux (GNOME)
+
+Seamline also runs on Linux under **GNOME** (Wayland or X11) — the same alignment session, built on GTK4/libadwaita. Download `seamline-linux-x64.tar.gz` from the [latest release](https://github.com/JosiasKlaus/Seamline/releases/latest), then:
+
+```
+tar -xzf seamline-linux-x64.tar.gz
+seamline-linux-x64/install.sh            # installs to ~/.local — no root needed
+```
+
+Seamline then appears in the app grid (`install.sh --uninstall` removes it). The binary is self-contained (.NET bundled); GTK4 and libadwaita come with every GNOME desktop.
+
+Differences from Windows: **Apply** hands the keep/revert decision to GNOME's own *"Keep these display settings?"* prompt instead of Seamline's countdown dialog, and GNOME refuses layouts with gaps or overlaps outright — move screens only along the edge they share. Other desktops (KDE Plasma, Sway, Hyprland, …) are not supported yet. Details: [docs/BEHAVIOR.md](docs/BEHAVIOR.md#linux-gnome-platform-differences).
+
 ## Reporting issues
 
 Please attach a dump of your monitor configuration exactly as Seamline sees it. From the folder containing `seamline.exe`, run:
@@ -43,15 +57,19 @@ Please attach a dump of your monitor configuration exactly as Seamline sees it. 
 
 (In PowerShell, a plain `>` redirect does not capture output from a windowed exe — it leaves `dump.txt` empty, so use the pipe form above.)
 
+- **Linux:** `seamline --dump > dump.txt`
+
 ## Building from source
 
 Requires the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0):
 
 ```
-dotnet build Seamline.slnx -c Release        # build
-dotnet run --project src/App/Seamline.App.csproj -c Release   # run from source
+dotnet build Seamline.slnx -c Release        # build (works on Windows and Linux)
 dotnet test  Seamline.slnx -c Release        # run the test suite
+dotnet run --project src/App/Seamline.App.csproj -c Release             # Windows app
+dotnet run --project src/LinuxApp/Seamline.LinuxApp.csproj -c Release   # Linux app (GNOME)
 dotnet publish src/App/Seamline.App.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish
+dotnet publish src/LinuxApp/Seamline.LinuxApp.csproj -c Release -r linux-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -o publish-linux
 ```
 
 Maintenance note: the self-contained exe bundles the .NET runtime, so releases should be rebuilt against the then-current LTS every ~3 years (next: retarget from .NET 10 by November 2028 — a one-line `TargetFramework` change) to keep shipping a security-patched runtime. A stale exe keeps *running*; it just stops receiving runtime fixes.

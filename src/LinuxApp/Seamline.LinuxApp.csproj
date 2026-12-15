@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Core\Seamline.Core.csproj" />
+    <ProjectReference Include="..\Linux\Seamline.Linux.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GirCore.Adw-1" Version="0.8.1" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>seamline</AssemblyName>
+    <Version>1.0.1</Version>
+    <Product>Seamline</Product>
+    <AssemblyTitle>Seamline</AssemblyTitle>
+    <Company>Josias Klaus</Company>
+    <Copyright>© 2026 Josias Klaus</Copyright>
+  </PropertyGroup>
+
+</Project>

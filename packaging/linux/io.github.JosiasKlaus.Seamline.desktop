@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Seamline
+GenericName=Monitor Alignment
+Comment=Align your physical multi-monitor setup with the desktop's virtual screen layout
+Comment[de]=Physische Monitoranordnung pixelgenau mit dem virtuellen Bildschirmlayout abgleichen
+Exec=seamline
+Icon=io.github.JosiasKlaus.Seamline
+Terminal=false
+Categories=GTK;Settings;HardwareSettings;
+Keywords=monitor;display;screen;align;bezel;layout;
+StartupNotify=true
+OnlyShowIn=GNOME;
